@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weekend Track (Step 6) — DSA Reverse Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .topic-tile {
+      background: var(--bg-elevated);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .topic-tile:hover {
+      border-color: rgba(139, 92, 246, 0.55);
+    }
+    .topic-tile.active {
+      border-color: var(--accent-violet);
+      background: var(--accent-violet-soft);
+    }
+    .lang-chip {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+    }
+    .lang-chip.done {
+      border-color: rgba(45, 212, 191, 0.45);
+      background: var(--accent-mint-soft);
+      color: var(--accent-mint);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="page-title">Weekend Track — Step 6: Remaining Topics</h1>
+          <p class="page-subtitle">Sat &amp; Sun parallel track · 8 ordered topics · 21 LeetCode questions · Auto +2d / +2w reminders</p>
+        </div>
+        <div class="status-pill"><span class="status-dot"></span>Spring Boot + TiDB Cloud</div>
+      </header>
+
+      <section class="kpi-grid">
+        <div class="card">
+          <div class="kpi-label">Step 6 Progress</div>
+          <div class="kpi-value" id="kpi-s6-progress">0 / 21</div>
+          <div class="kpi-sub">LeetCode questions solved</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Weekend Days Left</div>
+          <div class="kpi-value" id="kpi-weekend-days">0 Days</div>
+          <div class="kpi-sub">Sat &amp; Sun through Mar 31, 2027</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Topics Completed</div>
+          <div class="kpi-value" id="kpi-topics-done">0 / 8</div>
+          <div class="kpi-sub">Start with Hashing</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Step 6 Reminders Due</div>
+          <div class="kpi-value" id="kpi-s6-due">0 Due</div>
+          <div class="kpi-sub">Gold (+2d) · Periwinkle (+2w)</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="filter-bar" style="margin-bottom: 14px;">
+          <div>
+            <div style="font-weight: 600;">8 Ordered Topics (Weekend Sequence)</div>
+            <div style="font-size: 12px; color: var(--text-secondary);">Click a topic tile to filter the table below</div>
+          </div>
+          <button id="clear-topic-btn" class="pill" type="button" style="display:none;">Show All Topics</button>
+        </div>
+        <div class="grid-4" id="weekend-topics-grid"></div>
+      </section>
+
+      <section class="card">
+        <div class="filter-bar" style="margin-bottom: 12px;">
+          <div style="font-weight: 600;">Step 6 Questions &amp; Spaced Repetition Reminders</div>
+          <input id="s6-search" class="input" style="max-width: 260px;" placeholder="Search #, title, pattern..." />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Topic</th>
+                <th>Question</th>
+                <th>Weekend Target</th>
+                <th>First Solve (Day 0)</th>
+                <th>+2d Reminder</th>
+                <th>+2w Reminder</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="s6-table-body">
+              <tr><td colspan="7" style="color: var(--text-secondary);">Loading Step 6 questions...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    DsaTracker.initSidebar("step6");
+
+    const orderedTopics = [
+      { name: "1. Hashing", meta: "Striver · 1 video, 60m", total: 3, unit: "Qs" },
+      { name: "2. Linked List", meta: "Striver · 29 videos, 12h", total: 4, unit: "Qs" },
+      { name: "3. Stack & Queue", meta: "Striver · 19 videos, 7h", total: 3, unit: "Qs" },
+      { name: "4. Heap", meta: "Aditya Verma · 10 videos, 2.1h", total: 2, unit: "Qs" },
+      { name: "5. Greedy", meta: "Striver · 13 videos, 3.3h", total: 3, unit: "Qs" },
+      { name: "6. Backtracking", meta: "Striver · 22 videos, 10h", total: 3, unit: "Qs" },
+      { name: "7. Trie", meta: "Striver · 7 videos, 2.8h", total: 1, unit: "Q" },
+      { name: "8. Bit Manipulation", meta: "Striver · 9 videos, 3.2h", total: 2, unit: "Qs" }
+    ];
+
+    let step6Questions = [];
+    let activeTopic = null;
+
+    function computeWeekendDaysRemaining() {
+      const today = new Date();
+      const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const end = new Date(2027, 2, 31); // 2027-03-31
+      if (start > end) return 0;
+      let count = 0;
+      for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+        const day = d.getDay();
+        if (day === 0 || day === 6) count++;
+      }
+      return count;
+    }
+
+    function todayIso() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    async function loadStep6() {
+      document.getElementById("kpi-weekend-days").textContent = `${computeWeekendDaysRemaining()} Days`;
+      try {
+        step6Questions = await DsaTracker.getJson("/questions?step=6");
+        renderTopics();
+        renderStep6Table();
+      } catch (err) {
+        document.getElementById("s6-table-body").innerHTML =
+          `<tr><td colspan="7" style="color: var(--text-secondary);">Unable to load Step 6 questions from Spring Boot API.</td></tr>`;
+      }
+    }
+
+    function renderTopics() {
+      const grid = document.getElementById("weekend-topics-grid");
+      let completedTopics = 0;
+
+      grid.innerHTML = orderedTopics.map((t) => {
+        const solved = step6Questions.filter((q) => q.patternGroup === t.name && q.solvedAt).length;
+        if (solved >= t.total) completedTopics++;
+        const pct = Math.min(100, Math.round((solved / t.total) * 100));
+        const isActive = activeTopic === t.name;
+        return `
+          <div class="card topic-tile ${isActive ? "active" : ""}" data-topic="${t.name}">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span style="font-weight:600; font-size:13px;">${t.name}</span>
+              <span style="font-size:12px; color:var(--text-secondary);">${solved} / ${t.total} ${t.unit}</span>
+            </div>
+            <div style="font-size:11.5px; color:var(--text-secondary); margin: 4px 0 10px;">${t.meta}</div>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("kpi-topics-done").textContent = `${completedTopics} / 8`;
+      document.getElementById("clear-topic-btn").style.display = activeTopic ? "inline-flex" : "none";
+    }
+
+    function renderStep6Table() {
+      const term = document.getElementById("s6-search").value.trim().toLowerCase();
+      const filtered = step6Questions.filter((q) => {
+        if (activeTopic && q.patternGroup !== activeTopic) return false;
+        if (!term) return true;
+        return `${q.leetcodeNo} ${q.title} ${q.patternGroup} ${q.weekendTarget || ""}`.toLowerCase().includes(term);
+      });
+
+      const solvedCount = step6Questions.filter((q) => q.solvedAt).length;
+      document.getElementById("kpi-s6-progress").textContent = `${solvedCount} / 21`;
+
+      const today = todayIso();
+      const dueCount = step6Questions.filter((q) =>
+        q.solvedAt && ((q.day2Due && !q.day2Done && q.day2Due <= today) || (q.day14Due && !q.day14Done && q.day14Due <= today))
+      ).length;
+      document.getElementById("kpi-s6-due").textContent = `${dueCount} Due`;
+
+      const tbody = document.getElementById("s6-table-body");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="color: var(--text-secondary);">No Step 6 questions match your filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((q) => {
+        const lcUrl = `https://leetcode.com/problemset/?search=${q.leetcodeNo}`;
+        const langHtml = `
+          <span style="display:inline-flex; gap:4px; margin-left:6px;">
+            <span class="lang-chip ${q.javaAttempted ? "done" : ""}">JAVA</span>
+            <span class="lang-chip ${q.cppAttempted ? "done" : ""}">CPP</span>
+          </span>`;
+
+        const actionBtn = !q.solvedAt
+          ? `<button class="btn" type="button" onclick="openStep6Day0(${q.id})">Mark Day 0</button>`
+          : `<button class="btn btn-primary" type="button" onclick="openStep6Reminder(${q.id})">Take Reminder</button>`;
+
+        return `
+          <tr>
+            <td><span class="badge-periwinkle">${q.patternGroup}</span></td>
+            <td>
+              <a href="${lcUrl}" target="_blank" rel="noopener" style="font-weight:500;">${q.leetcodeNo}. ${q.title}</a>
+              ${langHtml}
+              <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;"><span class="${DsaTracker.diffBadgeClass(q.difficulty)}">${q.difficulty}</span></div>
+            </td>
+            <td>${q.weekendTarget || "—"}</td>
+            <td>${q.solvedAt ? `<span class="badge-mint">✓ ${q.solvedAt}</span>` : `<span style="color:var(--text-secondary)">Not solved</span>`}</td>
+            <td>${q.day2Due ? `<span class="${q.day2Done ? "badge-mint" : "badge-gold"}">${q.day2Done ? "✓ " : ""}${q.day2Due}</span>` : "—"}</td>
+            <td>${q.day14Due ? `<span class="${q.day14Done ? "badge-mint" : "badge-periwinkle"}">${q.day14Done ? "✓ " : ""}${q.day14Due}</span>` : "—"}</td>
+            <td>${actionBtn}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function openStep6Day0(id) {
+      const q = step6Questions.find((item) => item.id === id);
+      if (q) DsaTracker.openDay0Modal(q, loadStep6);
+    }
+
+    function openStep6Reminder(id) {
+      const q = step6Questions.find((item) => item.id === id);
+      if (q) DsaTracker.openReminderModal(q, null, loadStep6);
+    }
+
+    document.getElementById("weekend-topics-grid").addEventListener("click", (e) => {
+      const tile = e.target.closest("[data-topic]");
+      if (!tile) return;
+      const name = tile.dataset.topic;
+      activeTopic = activeTopic === name ? null : name;
+      renderTopics();
+      renderStep6Table();
+    });
+
+    document.getElementById("clear-topic-btn").addEventListener("click", () => {
+      activeTopic = null;
+      renderTopics();
+      renderStep6Table();
+    });
+
+    document.getElementById("s6-search").addEventListener("input", renderStep6Table);
+
+    window.refreshActiveView = loadStep6;
+    loadStep6();
+  </script>
+</body>
+</html>

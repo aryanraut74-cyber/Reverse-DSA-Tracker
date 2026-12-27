@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>All Questions — DSA Reverse Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .all-split {
+      display: grid;
+      grid-template-columns: minmax(0, 72fr) minmax(0, 28fr);
+      gap: 18px;
+      align-items: start;
+    }
+    tr.selected-row {
+      background: rgba(139, 92, 246, 0.1);
+      box-shadow: inset 2px 0 0 var(--accent-violet);
+    }
+    tr[data-qid] {
+      cursor: pointer;
+    }
+    .lang-chip {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+    }
+    .lang-chip.done {
+      border-color: rgba(45, 212, 191, 0.45);
+      background: var(--accent-mint-soft);
+      color: var(--accent-mint);
+    }
+    @media (max-width: 1080px) {
+      .all-split { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="page-title">All Questions Master Filter Table</h1>
+          <p class="page-subtitle">Steps 1–6 combined · Step 0 excluded · Filter by track, step, difficulty, or spaced-repetition state</p>
+        </div>
+        <div class="status-pill"><span class="status-dot"></span>Spring Boot + TiDB Cloud</div>
+      </header>
+
+      <section class="card" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="filter-bar">
+          <input id="all-search" class="input" style="flex:1; min-width:260px;" placeholder="Search LeetCode #, title, pattern, or gotcha..." />
+          <select id="step-select" class="select" style="width:160px;">
+            <option value="">Steps 1–6</option>
+            <option value="1">Step 1 · DP</option>
+            <option value="2">Step 2 · Trees</option>
+            <option value="3">Step 3 · Graphs</option>
+            <option value="4">Step 4 · DP Repair</option>
+            <option value="5">Step 5 · Arrays/BS/SW</option>
+            <option value="6">Step 6 · Weekend</option>
+          </select>
+        </div>
+
+        <div class="filter-bar">
+          <div class="pill-group" id="track-pills">
+            <button class="pill active" type="button" data-track="">All Tracks (123)</button>
+            <button class="pill" type="button" data-track="MAIN">Main (83)</button>
+            <button class="pill" type="button" data-track="WEEKEND">Weekend (21)</button>
+            <button class="pill" type="button" data-track="OPTIONAL">Optional (19)</button>
+          </div>
+
+          <div class="pill-group" id="diff-pills">
+            <button class="pill" type="button" data-diff="Easy">Easy</button>
+            <button class="pill" type="button" data-diff="Medium">Medium</button>
+            <button class="pill" type="button" data-diff="Hard">Hard</button>
+          </div>
+
+          <div class="pill-group" id="status-pills">
+            <button class="pill active" type="button" data-status="">All</button>
+            <button class="pill" type="button" data-status="DUE_DAY2">Due +2d</button>
+            <button class="pill" type="button" data-status="DUE_DAY14">Due +2w</button>
+            <button class="pill" type="button" data-status="UNSOLVED">Unsolved</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="all-split">
+        <div class="card">
+          <div class="filter-bar" style="margin-bottom:10px;">
+            <div style="font-weight:600;">Master Table</div>
+            <div style="font-size:12px; color:var(--text-secondary);" id="table-count-label">0 questions</div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Track / Step</th>
+                  <th>Question</th>
+                  <th>Pattern</th>
+                  <th>Diff</th>
+                  <th>Day 0</th>
+                  <th>+2d</th>
+                  <th>+2w</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="all-table-body">
+                <tr><td colspan="8" style="color:var(--text-secondary);">Loading questions...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="filter-bar" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-subtle);">
+            <div style="font-size:12px; color:var(--text-secondary);" id="pagination-info">Showing 0–0 of 0 questions</div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <button class="btn" type="button" id="page-prev">Prev</button>
+              <span style="font-size:12px; color:var(--text-secondary);" id="page-indicator">Page 1</span>
+              <button class="btn" type="button" id="page-next">Next</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="drawer-card" style="display:flex; flex-direction:column; gap:12px;">
+          <div>
+            <div style="font-weight:600;" id="drawer-title">Inline Recall Note</div>
+            <div style="font-size:12px; color:var(--text-secondary);" id="drawer-subtitle">Select any row from the table to edit recall notes.</div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <label style="font-size:12px; color:var(--text-secondary);" for="note-choice">The choice</label>
+            <textarea id="note-choice" class="textarea" placeholder="Why this pattern/state choice?"></textarea>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <label style="font-size:12px; color:var(--text-secondary);" for="note-changes">What changes</label>
+            <textarea id="note-changes" class="textarea" placeholder="State transition / pointer movement..."></textarea>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <label style="font-size:12px; color:var(--text-secondary);" for="note-stop">When it stops</label>
+            <textarea id="note-stop" class="textarea" placeholder="Base case / termination invariant..."></textarea>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <label style="font-size:12px; color:var(--text-secondary);" for="note-gotcha">Language gotcha (Java / C++)</label>
+            <textarea id="note-gotcha" class="textarea" placeholder="Overflow, comparator, 0-index trap..."></textarea>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <label style="font-size:12px; color:var(--text-secondary);" for="note-drive">Drive Folder URL (optional)</label>
+            <input id="note-drive" class="input" type="url" placeholder="https://drive.google.com/..." />
+            <a id="open-drive-link" href="#" target="_blank" rel="noopener" style="display:none; font-size:12px; color:var(--accent-periwinkle); margin-top:2px;">
+              Open Drive Folder ↗
+            </a>
+          </div>
+
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <span id="note-saved-msg" style="font-size:12px; color:var(--accent-mint);"></span>
+            <button id="save-note-btn" class="btn btn-primary" type="button" disabled>Save Note</button>
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    DsaTracker.initSidebar("all");
+
+    const PAGE_SIZE = 10;
+    let questions = [];
+    let currentPage = 1;
+    let selectedId = null;
+
+    const filters = {
+      track: "",
+      step: "",
+      difficulty: "",
+      status: "",
+      q: ""
+    };
+
+    async function loadQuestions() {
+      const params = new URLSearchParams();
+      if (filters.track) params.set("track", filters.track);
+      if (filters.step) params.set("step", filters.step);
+      if (filters.difficulty) params.set("difficulty", filters.difficulty);
+      if (filters.status) params.set("status", filters.status);
+      if (filters.q) params.set("q", filters.q);
+
+      const qs = params.toString();
+      try {
+        questions = await DsaTracker.getJson(`/questions${qs ? `?${qs}` : ""}`);
+        currentPage = 1;
+        if (selectedId && !questions.some((item) => item.id === selectedId)) {
+          selectedId = questions.length ? questions[0].id : null;
+        } else if (!selectedId && questions.length) {
+          selectedId = questions[0].id;
+        }
+        renderTable();
+        populateDrawer();
+      } catch (err) {
+        document.getElementById("all-table-body").innerHTML =
+          `<tr><td colspan="8" style="color:var(--text-secondary);">Unable to load questions from Spring Boot API.</td></tr>`;
+      }
+    }
+
+    function renderTable() {
+      const total = questions.length;
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      const startIdx = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = questions.slice(startIdx, startIdx + PAGE_SIZE);
+
+      document.getElementById("table-count-label").textContent = `${total} questions`;
+      document.getElementById("pagination-info").textContent = total
+        ? `Showing ${startIdx + 1}–${startIdx + pageItems.length} of ${total} questions`
+        : "Showing 0–0 of 0 questions";
+      document.getElementById("page-indicator").textContent = `Page ${currentPage} / ${totalPages}`;
+      document.getElementById("page-prev").disabled = currentPage <= 1;
+      document.getElementById("page-next").disabled = currentPage >= totalPages;
+
+      const tbody = document.getElementById("all-table-body");
+      if (!pageItems.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="color:var(--text-secondary);">No questions match these filters.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = pageItems.map((q) => {
+        const lcUrl = `https://leetcode.com/problemset/?search=${q.leetcodeNo}`;
+        const trackBadge = q.track === "WEEKEND"
+          ? `<span class="badge-periwinkle">WEEKEND · S${q.stepNo}</span>`
+          : q.track === "OPTIONAL"
+            ? `<span class="badge-gold">OPTIONAL · S${q.stepNo}</span>`
+            : `<span class="badge-mint">MAIN · S${q.stepNo}</span>`;
+
+        const langHtml = `
+          <span style="display:inline-flex; gap:4px; margin-left:6px;">
+            <span class="lang-chip ${q.javaAttempted ? "done" : ""}">JAVA</span>
+            <span class="lang-chip ${q.cppAttempted ? "done" : ""}">CPP</span>
+          </span>`;
+
+        let actionHtml;
+        if (!q.solvedAt) {
+          actionHtml = `<button class="btn" type="button" onclick="event.stopPropagation(); openAllDay0(${q.id})">Mark Day 0</button>`;
+        } else if (!q.day2Done || !q.day14Done) {
+          actionHtml = `<button class="btn btn-primary" type="button" onclick="event.stopPropagation(); openAllReminder(${q.id})">Take Reminder</button>`;
+        } else {
+          actionHtml = `<button class="btn" type="button" onclick="event.stopPropagation(); selectQuestion(${q.id})">View Note</button>`;
+        }
+
+        return `
+          <tr class="${selectedId === q.id ? "selected-row" : ""}" data-qid="${q.id}">
+            <td>${trackBadge}</td>
+            <td>
+              <a href="${lcUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation();" style="font-weight:500;">${q.leetcodeNo}. ${q.title}</a>
+              ${langHtml}
+            </td>
+            <td style="color:var(--text-secondary);">${q.patternGroup}</td>
+            <td><span class="${DsaTracker.diffBadgeClass(q.difficulty)}">${q.difficulty}</span></td>
+            <td>${q.solvedAt ? `<span class="badge-mint">✓ ${q.solvedAt}</span>` : "—"}</td>
+            <td>${q.day2Due ? `<span class="${q.day2Done ? "badge-mint" : "badge-gold"}">${q.day2Done ? "✓ " : ""}${q.day2Due}</span>` : "—"}</td>
+            <td>${q.day14Due ? `<span class="${q.day14Done ? "badge-mint" : "badge-periwinkle"}">${q.day14Done ? "✓ " : ""}${q.day14Due}</span>` : "—"}</td>
+            <td>${actionHtml}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function selectQuestion(id) {
+      selectedId = id;
+      renderTable();
+      populateDrawer();
+    }
+
+    function populateDrawer() {
+      const q = questions.find((item) => item.id === selectedId);
+      const saveBtn = document.getElementById("save-note-btn");
+      const driveLink = document.getElementById("open-drive-link");
+      document.getElementById("note-saved-msg").textContent = "";
+
+      if (!q) {
+        document.getElementById("drawer-title").textContent = "Inline Recall Note";
+        document.getElementById("drawer-subtitle").textContent = "Select any row from the table to edit recall notes.";
+        document.getElementById("note-choice").value = "";
+        document.getElementById("note-changes").value = "";
+        document.getElementById("note-stop").value = "";
+        document.getElementById("note-gotcha").value = "";
+        document.getElementById("note-drive").value = "";
+        driveLink.style.display = "none";
+        saveBtn.disabled = true;
+        return;
+      }
+
+      document.getElementById("drawer-title").textContent = `Inline Recall Note · #${q.leetcodeNo} ${q.title}`;
+      document.getElementById("drawer-subtitle").textContent = `Step ${q.stepNo} · ${q.patternGroup}`;
+      document.getElementById("note-choice").value = q.noteChoice || "";
+      document.getElementById("note-changes").value = q.noteChanges || "";
+      document.getElementById("note-stop").value = q.noteStop || "";
+      document.getElementById("note-gotcha").value = q.noteGotcha || "";
+      document.getElementById("note-drive").value = q.driveFolderUrl || "";
+
+      if (q.driveFolderUrl) {
+        driveLink.href = q.driveFolderUrl;
+        driveLink.style.display = "inline-block";
+      } else {
+        driveLink.style.display = "none";
+      }
+      saveBtn.disabled = false;
+    }
+
+    function openAllDay0(id) {
+      const q = questions.find((item) => item.id === id);
+      if (q) DsaTracker.openDay0Modal(q, loadQuestions);
+    }
+
+    function openAllReminder(id) {
+      const q = questions.find((item) => item.id === id);
+      if (q) DsaTracker.openReminderModal(q, null, loadQuestions);
+    }
+
+    document.getElementById("all-table-body").addEventListener("click", (e) => {
+      const row = e.target.closest("tr[data-qid]");
+      if (!row) return;
+      selectQuestion(Number(row.dataset.qid));
+    });
+
+    document.getElementById("save-note-btn").addEventListener("click", async () => {
+      if (!selectedId) return;
+      const saveBtn = document.getElementById("save-note-btn");
+      const msgEl = document.getElementById("note-saved-msg");
+      saveBtn.disabled = true;
+      msgEl.textContent = "";
+
+      try {
+        const updated = await DsaTracker.sendJson(`/questions/${selectedId}/note`, "PATCH", {
+          noteChoice: document.getElementById("note-choice").value,
+          noteChanges: document.getElementById("note-changes").value,
+          noteStop: document.getElementById("note-stop").value,
+          noteGotcha: document.getElementById("note-gotcha").value,
+          driveFolderUrl: document.getElementById("note-drive").value
+        });
+        const idx = questions.findIndex((item) => item.id === updated.id);
+        if (idx >= 0) questions[idx] = updated;
+        populateDrawer();
+        document.getElementById("note-saved-msg").textContent = "Saved ✓";
+      } catch (err) {
+        msgEl.style.color = "var(--accent-coral)";
+        msgEl.textContent = "Save failed";
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("track-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-track]");
+      if (!btn) return;
+      filters.track = btn.dataset.track;
+      document.querySelectorAll("#track-pills .pill").forEach((p) => p.classList.toggle("active", p === btn));
+      loadQuestions();
+    });
+
+    document.getElementById("diff-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-diff]");
+      if (!btn) return;
+      filters.difficulty = filters.difficulty === btn.dataset.diff ? "" : btn.dataset.diff;
+      document.querySelectorAll("#diff-pills .pill").forEach((p) => p.classList.toggle("active", p.dataset.diff === filters.difficulty));
+      loadQuestions();
+    });
+
+    document.getElementById("status-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-status]");
+      if (!btn) return;
+      filters.status = btn.dataset.status;
+      document.querySelectorAll("#status-pills .pill").forEach((p) => p.classList.toggle("active", p === btn));
+      loadQuestions();
+    });
+
+    document.getElementById("step-select").addEventListener("change", (e) => {
+      filters.step = e.target.value;
+      loadQuestions();
+    });
+
+    let searchTimer = null;
+    document.getElementById("all-search").addEventListener("input", (e) => {
+      filters.q = e.target.value.trim();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadQuestions, 180);
+    });
+
+    document.getElementById("page-prev").addEventListener("click", () => {
+      if (currentPage > 1) {
+        currentPage--;
+        renderTable();
+      }
+    });
+
+    document.getElementById("page-next").addEventListener("click", () => {
+      const totalPages = Math.max(1, Math.ceil(questions.length / PAGE_SIZE));
+      if (currentPage < totalPages) {
+        currentPage++;
+        renderTable();
+      }
+    });
+
+    window.refreshActiveView = loadQuestions;
+    loadQuestions();
+  </script>
+</body>
+</html>

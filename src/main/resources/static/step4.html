@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Optional Repair (Step 4) — DSA Reverse Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .diag-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .diag-tiles {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .family-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .family-tile {
+      background: var(--bg-elevated);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .family-tile:hover {
+      border-color: rgba(139, 92, 246, 0.55);
+    }
+    .family-tile.active {
+      border-color: var(--accent-violet);
+      background: var(--accent-violet-soft);
+    }
+    .lang-chip {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+    }
+    .lang-chip.done {
+      border-color: rgba(45, 212, 191, 0.45);
+      background: var(--accent-mint-soft);
+      color: var(--accent-mint);
+    }
+    @media (max-width: 1080px) {
+      .diag-layout, .diag-tiles, .family-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="page-title">Optional Repair — Step 4: DP Again (Striver)</h1>
+          <p class="page-subtitle">19 questions across 7 DP families · Gated by 3-question blank-editor diagnostic · Auto +2d / +2w reminders</p>
+        </div>
+        <div class="status-pill"><span class="status-dot"></span>Spring Boot + TiDB Cloud</div>
+      </header>
+
+      <section class="card">
+        <div style="font-weight: 600; margin-bottom: 4px;">Take This Test First (Empty Editor, No Notes)</div>
+        <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 14px;">3-question diagnostic gate before starting Step 4</div>
+        <div class="diag-layout">
+          <div class="diag-tiles" id="diag-tiles">
+            <div class="card" style="background:var(--bg-elevated); color:var(--text-secondary);">Loading diagnostic...</div>
+          </div>
+          <div class="card" style="background:var(--bg-elevated); display:flex; flex-direction:column; gap:8px; font-size:12.5px;">
+            <div><span class="badge-mint">3 of 3</span> → Skip Step 4 (go to Step 5)</div>
+            <div><span class="badge-gold">1 or 2</span> → Watch weak family only</div>
+            <div><span class="badge-coral">0 of 3</span> → Full playlist in order</div>
+            <div style="color:var(--text-secondary); border-top:1px solid var(--border-subtle); padding-top:8px; font-size:12px;">
+              Even with 3/3, solve 62 (Grids) and 121 (Stocks) once.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="filter-bar" style="margin-bottom: 14px;">
+          <div>
+            <div style="font-weight: 600;">7 DP Families (Striver Playlist)</div>
+            <div style="font-size: 12px; color: var(--text-secondary);">57 videos · 23.7 hrs total · Click a family tile to filter</div>
+          </div>
+          <button id="clear-family-btn" class="pill" type="button" style="display:none;">Show All Families</button>
+        </div>
+        <div class="family-grid" id="dp-families-grid"></div>
+      </section>
+
+      <section class="card">
+        <div class="filter-bar" style="margin-bottom: 12px;">
+          <div style="font-weight: 600;">Step 4 Questions &amp; Spaced Repetition Reminders</div>
+          <input id="s4-search" class="input" style="max-width: 260px;" placeholder="Search #, title, family..." />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Lectures</th>
+                <th>Family</th>
+                <th>Question</th>
+                <th>First Solve (Day 0)</th>
+                <th>+2d Reminder</th>
+                <th>+2w Reminder</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="s4-table-body">
+              <tr><td colspan="7" style="color: var(--text-secondary);">Loading Step 4 questions...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    DsaTracker.initSidebar("step4");
+
+    const dpFamilies = [
+      { key: "One Line", label: "DP 5–6 · One Line (2 Qs)", total: 2 },
+      { key: "Grids DP", label: "DP 8–12 · Grids (5 Qs)", total: 5 },
+      { key: "Two Words", label: "DP 32–34 · Two Words (3 Qs)", total: 3 },
+      { key: "Stocks", label: "DP 35–40 · Stocks (4 Qs)", total: 4 },
+      { key: "Growing Lists", label: "DP 41, 45 · Growing Lists (2 Qs)", total: 2 },
+      { key: "Cuts", label: "DP 50–51 · Cuts (2 Qs)", total: 2 },
+      { key: "Squares in Grid", label: "DP 56 · Squares in Grid (1 Q)", total: 1 }
+    ];
+
+    const diagnosticOrder = [416, 322, 1143];
+    let step4Questions = [];
+    let diagnosticData = null;
+    let activeFamily = null;
+
+    async function loadStep4() {
+      try {
+        const [diag, questions] = await Promise.all([
+          DsaTracker.getJson("/step4/diagnostic"),
+          DsaTracker.getJson("/questions?step=4")
+        ]);
+        diagnosticData = diag;
+        step4Questions = questions;
+        renderDiagnostic();
+        renderFamilies();
+        renderStep4Table();
+      } catch (err) {
+        document.getElementById("s4-table-body").innerHTML =
+          `<tr><td colspan="7" style="color: var(--text-secondary);">Unable to load Step 4 data from Spring Boot API.</td></tr>`;
+      }
+    }
+
+    function renderDiagnostic() {
+      const container = document.getElementById("diag-tiles");
+      const list = (diagnosticData && diagnosticData.questions) ? [...diagnosticData.questions] : [];
+      list.sort((a, b) => diagnosticOrder.indexOf(a.leetcodeNo) - diagnosticOrder.indexOf(b.leetcodeNo));
+
+      container.innerHTML = list.map((q) => {
+        const passed = Boolean(q.solvedAt);
+        return `
+          <div class="card" style="background:var(--bg-elevated); display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+            <div>
+              <div style="font-size:13px; font-weight:600;">${q.leetcodeNo}. ${q.title}</div>
+              <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">${q.patternGroup}</div>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span class="${passed ? "badge-mint" : "badge-gold"}">${passed ? "Passed" : "Pending"}</span>
+              <button class="btn ${passed ? "btn-primary" : ""}" type="button" onclick="${passed ? `openStep4Reminder(${q.id})` : `openStep4Day0(${q.id})`}">
+                ${passed ? "Review" : "Mark Day 0"}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderFamilies() {
+      const grid = document.getElementById("dp-families-grid");
+      grid.innerHTML = dpFamilies.map((f) => {
+        const solved = step4Questions.filter((q) => q.patternGroup === f.key && q.solvedAt).length;
+        const pct = Math.min(100, Math.round((solved / f.total) * 100));
+        const isActive = activeFamily === f.key;
+        return `
+          <div class="card family-tile ${isActive ? "active" : ""}" data-family="${f.key}">
+            <div style="font-weight:600; font-size:12.5px; margin-bottom:4px;">${f.label}</div>
+            <div style="font-size:11.5px; color:var(--text-secondary); margin-bottom:8px;">${solved} / ${f.total} solved</div>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("clear-family-btn").style.display = activeFamily ? "inline-flex" : "none";
+    }
+
+    function renderStep4Table() {
+      const term = document.getElementById("s4-search").value.trim().toLowerCase();
+      const filtered = step4Questions.filter((q) => {
+        if (activeFamily && q.patternGroup !== activeFamily) return false;
+        if (!term) return true;
+        return `${q.leetcodeNo} ${q.title} ${q.patternGroup} ${q.lectureRef || ""}`.toLowerCase().includes(term);
+      });
+
+      const tbody = document.getElementById("s4-table-body");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="color: var(--text-secondary);">No Step 4 questions match your filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((q) => {
+        const lcUrl = `https://leetcode.com/problemset/?search=${q.leetcodeNo}`;
+        const langHtml = `
+          <span style="display:inline-flex; gap:4px; margin-left:6px;">
+            <span class="lang-chip ${q.javaAttempted ? "done" : ""}">JAVA</span>
+            <span class="lang-chip ${q.cppAttempted ? "done" : ""}">CPP</span>
+          </span>`;
+
+        const actionBtn = !q.solvedAt
+          ? `<button class="btn" type="button" onclick="openStep4Day0(${q.id})">Mark Day 0</button>`
+          : `<button class="btn btn-primary" type="button" onclick="openStep4Reminder(${q.id})">Take Reminder</button>`;
+
+        return `
+          <tr>
+            <td style="font-family:var(--font-mono); font-size:12px; color:var(--text-secondary);">${q.lectureRef || "—"}</td>
+            <td><span class="badge-gold">${q.patternGroup}</span></td>
+            <td>
+              <a href="${lcUrl}" target="_blank" rel="noopener" style="font-weight:500;">${q.leetcodeNo}. ${q.title}</a>
+              ${langHtml}
+              <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;"><span class="${DsaTracker.diffBadgeClass(q.difficulty)}">${q.difficulty}</span></div>
+            </td>
+            <td>${q.solvedAt ? `<span class="badge-mint">✓ ${q.solvedAt}</span>` : `<span style="color:var(--text-secondary)">Not solved</span>`}</td>
+            <td>${q.day2Due ? `<span class="${q.day2Done ? "badge-mint" : "badge-gold"}">${q.day2Done ? "✓ " : ""}${q.day2Due}</span>` : "—"}</td>
+            <td>${q.day14Due ? `<span class="${q.day14Done ? "badge-mint" : "badge-periwinkle"}">${q.day14Done ? "✓ " : ""}${q.day14Due}</span>` : "—"}</td>
+            <td>${actionBtn}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function openStep4Day0(id) {
+      const q = step4Questions.find((item) => item.id === id);
+      if (q) DsaTracker.openDay0Modal(q, loadStep4);
+    }
+
+    function openStep4Reminder(id) {
+      const q = step4Questions.find((item) => item.id === id);
+      if (q) DsaTracker.openReminderModal(q, null, loadStep4);
+    }
+
+    document.getElementById("dp-families-grid").addEventListener("click", (e) => {
+      const tile = e.target.closest("[data-family]");
+      if (!tile) return;
+      const key = tile.dataset.family;
+      activeFamily = activeFamily === key ? null : key;
+      renderFamilies();
+      renderStep4Table();
+    });
+
+    document.getElementById("clear-family-btn").addEventListener("click", () => {
+      activeFamily = null;
+      renderFamilies();
+      renderStep4Table();
+    });
+
+    document.getElementById("s4-search").addEventListener("input", renderStep4Table);
+
+    window.refreshActiveView = loadStep4;
+    loadStep4();
+  </script>
+</body>
+</html>

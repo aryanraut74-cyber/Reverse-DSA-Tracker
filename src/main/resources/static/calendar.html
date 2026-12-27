@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Review Calendar — DSA Reverse Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .cal-split {
+      display: grid;
+      grid-template-columns: minmax(0, 68fr) minmax(0, 32fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .cal-pill {
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      display: inline-block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      margin-right: 5px;
+    }
+    .lang-chip {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+    }
+    .lang-chip.done {
+      border-color: rgba(45, 212, 191, 0.45);
+      background: var(--accent-mint-soft);
+      color: var(--accent-mint);
+    }
+    @media (max-width: 1080px) {
+      .cal-split { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="page-title">Spaced-Repetition Review Calendar</h1>
+          <p class="page-subtitle">Full monthly schedule · Auto-books +2 days and +2 weeks after every Day 0 solve · Blank-editor recall</p>
+        </div>
+        <div class="status-pill" id="cal-status-pill"><span class="status-dot"></span>Daily Alert 07:00 PM · Spring Boot + TiDB Cloud</div>
+      </header>
+
+      <section class="cal-split">
+        <div class="card">
+          <div class="filter-bar" style="margin-bottom: 12px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <button class="btn" type="button" id="cal-prev">&lt;</button>
+              <span id="cal-month-label" style="font-weight:600; min-width:130px; text-align:center;">Month YYYY</span>
+              <button class="btn" type="button" id="cal-next">&gt;</button>
+            </div>
+            <div class="pill-group" id="cal-filter-chips">
+              <button class="pill active" type="button" data-filter="ALL">All</button>
+              <button class="pill" type="button" data-filter="DAY0">Day 0</button>
+              <button class="pill" type="button" data-filter="+2d">+2d Gold</button>
+              <button class="pill" type="button" data-filter="+2w">+2w Blue</button>
+              <button class="pill" type="button" data-filter="WEEKEND">Weekend Step 6</button>
+            </div>
+          </div>
+
+          <div class="calendar-grid" id="cal-grid"></div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:14px; margin-top:12px; font-size:12px; color:var(--text-secondary);">
+            <span><span class="legend-dot" style="background:var(--accent-mint);"></span>Day 0 Solve</span>
+            <span><span class="legend-dot" style="background:var(--accent-gold);"></span>+2d Reminder</span>
+            <span><span class="legend-dot" style="background:var(--accent-periwinkle);"></span>+2w Reminder</span>
+            <span><span class="legend-dot" style="background:var(--accent-violet);"></span>Selected Day</span>
+          </div>
+        </div>
+
+        <div class="drawer-card" style="display:flex; flex-direction:column; gap:14px;">
+          <div class="filter-bar">
+            <div>
+              <div style="font-weight:600;" id="selected-day-title">Selected Day: —</div>
+              <div style="font-size:12px; color:var(--text-secondary);">Click any date on the calendar</div>
+            </div>
+            <span class="badge-mint" id="selected-day-count">0 items</span>
+          </div>
+
+          <div id="selected-day-list" style="display:flex; flex-direction:column; gap:10px;">
+            <div style="color:var(--text-secondary); font-size:12.5px;">Loading schedule...</div>
+          </div>
+
+          <div class="card" style="background:var(--bg-elevated); padding:12px 14px;">
+            <div style="font-weight:600; font-size:12.5px; margin-bottom:8px;">Recall Rules (Empty Editor)</div>
+            <ol style="padding-left:18px; font-size:12px; color:var(--text-secondary); display:flex; flex-direction:column; gap:4px;">
+              <li>Plain Notepad, no old code or notes</li>
+              <li>Re-submit on LeetCode</li>
+              <li>Log one-line gotcha</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    DsaTracker.initSidebar("calendar");
+
+    let currentMonth = new Date();
+    currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+    let selectedIso = todayIso();
+    let activeFilter = "ALL";
+    let monthEvents = [];
+    let questionsById = {};
+
+    function todayIso() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function formatTime12h(hhmm) {
+      const [hStr, mStr] = (hhmm || "19:00").split(":");
+      const h = Number(hStr);
+      const suffix = h >= 12 ? "PM" : "AM";
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${String(h12).padStart(2, "0")}:${mStr} ${suffix}`;
+    }
+
+    function updateStatusPill() {
+      const pill = document.getElementById("cal-status-pill");
+      const timeLabel = formatTime12h(DsaTracker.getNotifTime());
+      pill.innerHTML = `<span class="status-dot"></span>Daily Alert ${timeLabel} · Spring Boot + TiDB Cloud`;
+    }
+
+    function formatMonthParam(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    function formatDisplayDate(iso) {
+      const [y, m, d] = iso.split("-").map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric"
+      });
+    }
+
+    function filteredEvents() {
+      return monthEvents.filter((ev) => {
+        if (activeFilter === "ALL") return true;
+        if (activeFilter === "WEEKEND") return ev.stepNo === 6 || ev.track === "WEEKEND";
+        return ev.eventType === activeFilter;
+      });
+    }
+
+    async function loadCalendarData() {
+      updateStatusPill();
+      const monthParam = formatMonthParam(currentMonth);
+      document.getElementById("cal-month-label").textContent = currentMonth.toLocaleString("en-US", {
+        month: "long",
+        year: "numeric"
+      });
+
+      try {
+        const [events, questions] = await Promise.all([
+          DsaTracker.getJson(`/reminders/calendar?month=${monthParam}`),
+          DsaTracker.getJson("/questions")
+        ]);
+        monthEvents = events;
+        questionsById = {};
+        for (const q of questions) questionsById[q.id] = q;
+        renderCalendarGrid();
+        renderSelectedDay();
+      } catch (err) {
+        document.getElementById("selected-day-list").innerHTML =
+          `<div style="color:var(--text-secondary); font-size:12.5px;">Unable to load calendar events from Spring Boot API.</div>`;
+      }
+    }
+
+    function renderCalendarGrid() {
+      const events = filteredEvents();
+      const byDate = {};
+      for (const ev of events) {
+        (byDate[ev.date] ||= []).push(ev);
+      }
+
+      const headers = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        .map((h) => `<div class="calendar-head">${h}</div>`)
+        .join("");
+
+      const year = currentMonth.getFullYear();
+      const month = currentMonth.getMonth();
+      const firstDay = new Date(year, month, 1);
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      let cells = "";
+      for (let i = 0; i < startOffset; i++) {
+        cells += `<div class="calendar-cell" style="opacity:0.35; cursor:default;"></div>`;
+      }
+      for (let day = 1; day <= daysInMonth; day++) {
+        const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        const dayEvents = byDate[iso] || [];
+        const pills = dayEvents.slice(0, 3).map((ev) => {
+          if (ev.eventType === "DAY0") {
+            return `<span class="cal-pill badge-mint">#${ev.leetcodeNo} Day 0</span>`;
+          }
+          if (ev.eventType === "+2d") {
+            return `<span class="cal-pill badge-gold">+2d #${ev.leetcodeNo}</span>`;
+          }
+          return `<span class="cal-pill badge-periwinkle">+2w #${ev.leetcodeNo}</span>`;
+        }).join("");
+        const more = dayEvents.length > 3
+          ? `<span style="font-size:10px; color:var(--text-secondary);">+${dayEvents.length - 3} more</span>`
+          : "";
+        cells += `
+          <div class="calendar-cell ${selectedIso === iso ? "selected" : ""}" data-date="${iso}">
+            <div style="font-size:11.5px; color:var(--text-secondary);">${day}</div>
+            ${pills}${more}
+          </div>
+        `;
+      }
+      document.getElementById("cal-grid").innerHTML = headers + cells;
+    }
+
+    function renderSelectedDay() {
+      document.getElementById("selected-day-title").textContent = `Selected Day: ${formatDisplayDate(selectedIso)}`;
+      const dayEvents = filteredEvents().filter((ev) => ev.date === selectedIso);
+      document.getElementById("selected-day-count").textContent = `${dayEvents.length} ${dayEvents.length === 1 ? "item" : "items"}`;
+
+      const list = document.getElementById("selected-day-list");
+      if (!dayEvents.length) {
+        list.innerHTML = `<div style="color:var(--text-secondary); font-size:12.5px;">No Day 0 solves or spaced-repetition reviews scheduled for this date.</div>`;
+        return;
+      }
+
+      list.innerHTML = dayEvents.map((ev) => {
+        const q = questionsById[ev.questionId] || {};
+        const badgeCls = ev.eventType === "DAY0" ? "badge-mint" : ev.eventType === "+2d" ? "badge-gold" : "badge-periwinkle";
+        const reviewLabel = ev.eventType === "DAY0" ? "Day 0 Solve" : ev.eventType === "+2d" ? "+2d Review" : "+2w Review";
+        const defaultType = ev.eventType === "+2d" ? "DAY2" : ev.eventType === "+2w" ? "DAY14" : null;
+
+        return `
+          <div class="card" style="background:var(--bg-elevated); padding:12px 14px; display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+              <div style="font-weight:600; font-size:13px;">#${ev.leetcodeNo} ${ev.title}</div>
+              <span class="${badgeCls}">${reviewLabel}${ev.completed && ev.eventType !== "DAY0" ? " ✓" : ""}</span>
+            </div>
+            <div style="font-size:11.5px; color:var(--text-secondary); display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+              <span>Step ${ev.stepNo}</span>
+              <span>· ${ev.patternGroup}</span>
+              ${q.solvedAt ? `<span>· Day 0: ${q.solvedAt}</span>` : ""}
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <div style="display:flex; gap:4px;">
+                <span class="lang-chip ${q.javaAttempted ? "done" : ""}">JAVA</span>
+                <span class="lang-chip ${q.cppAttempted ? "done" : ""}">CPP</span>
+              </div>
+              ${defaultType ? `<button class="btn btn-primary" type="button" onclick="openCalReminder(${ev.questionId}, '${defaultType}')">Take Reminder</button>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openCalReminder(questionId, type) {
+      const q = questionsById[questionId];
+      if (q) DsaTracker.openReminderModal(q, type, loadCalendarData);
+    }
+
+    document.getElementById("cal-grid").addEventListener("click", (e) => {
+      const cell = e.target.closest("[data-date]");
+      if (!cell) return;
+      selectedIso = cell.dataset.date;
+      renderCalendarGrid();
+      renderSelectedDay();
+    });
+
+    document.getElementById("cal-filter-chips").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-filter]");
+      if (!btn) return;
+      activeFilter = btn.dataset.filter;
+      document.querySelectorAll("#cal-filter-chips .pill").forEach((p) => p.classList.toggle("active", p === btn));
+      renderCalendarGrid();
+      renderSelectedDay();
+    });
+
+    document.getElementById("cal-prev").addEventListener("click", () => {
+      currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1);
+      selectedIso = `${formatMonthParam(currentMonth)}-01`;
+      loadCalendarData();
+    });
+
+    document.getElementById("cal-next").addEventListener("click", () => {
+      currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
+      selectedIso = `${formatMonthParam(currentMonth)}-01`;
+      loadCalendarData();
+    });
+
+    window.refreshActiveView = loadCalendarData;
+    loadCalendarData();
+  </script>
+</body>
+</html>

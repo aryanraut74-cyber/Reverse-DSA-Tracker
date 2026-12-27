@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Main Track (Steps 1, 2, 3, 5) — DSA Reverse Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .dashboard-mid-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .cal-mini-pill {
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      display: inline-block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .reminder-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+    }
+    .lang-chip {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+    }
+    .lang-chip.done {
+      border-color: rgba(45, 212, 191, 0.45);
+      background: var(--accent-mint-soft);
+      color: var(--accent-mint);
+    }
+    @media (max-width: 1080px) {
+      .dashboard-mid-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="page-title">Reverse DSA Dashboard — Main Track (Steps 1, 2, 3, 5)</h1>
+          <p class="page-subtitle">Start anchor: Dec 28, 2026 · Auto-schedules +2d and +2w reminders after Day 0 solve</p>
+        </div>
+        <div class="status-pill"><span class="status-dot"></span>Spring Boot + TiDB Cloud</div>
+      </header>
+
+      <section class="kpi-grid">
+        <div class="card">
+          <div class="kpi-label">Main Track</div>
+          <div class="kpi-value" id="kpi-main-progress">0 / 83</div>
+          <div class="kpi-sub">Weekday 2h track</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Weekend Track</div>
+          <div class="kpi-value" id="kpi-weekend-progress">0 / 21</div>
+          <div class="kpi-sub">Sat &amp; Sun track</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Due Today</div>
+          <div class="kpi-value" id="kpi-due-today">0 Reminders</div>
+          <div class="kpi-sub" id="kpi-due-split">
+            <span class="badge-gold">0 +2d</span> <span class="badge-periwinkle">0 +2w</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Scheduled Next 14d</div>
+          <div class="kpi-value" id="kpi-upcoming-14d">0 Upcoming</div>
+          <div class="kpi-sub" id="kpi-next-date">No upcoming reviews yet</div>
+        </div>
+      </section>
+
+      <section class="dashboard-mid-grid">
+        <div class="card">
+          <div class="filter-bar" style="margin-bottom: 12px;">
+            <div>
+              <div style="font-weight: 600;">Spaced-Repetition Review Calendar</div>
+              <div style="font-size: 12px; color: var(--text-secondary);">Day 0 solves with auto +2d and +2w reviews</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <button class="btn" type="button" id="cal-prev">&lt;</button>
+              <span id="cal-month-label" style="font-weight:600; min-width:120px; text-align:center;">Month YYYY</span>
+              <button class="btn" type="button" id="cal-next">&gt;</button>
+            </div>
+          </div>
+
+          <div class="calendar-grid" id="cal-grid"></div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; font-size:11.5px; color:var(--text-secondary);">
+            <span><span class="badge-mint">Day 0</span> Solved</span>
+            <span><span class="badge-gold">+2d</span> First Recall</span>
+            <span><span class="badge-periwinkle">+2w</span> Deep Recall</span>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+          <div>
+            <div style="font-weight: 600;">Active Reminders &amp; Take Reminder</div>
+            <div style="font-size: 12px; color: var(--text-secondary);">Blank-editor recall queue (Java &amp; C++)</div>
+          </div>
+
+          <div id="active-reminders-list" style="display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto;">
+            <div style="color: var(--text-secondary); font-size: 12.5px;">Loading reminders...</div>
+          </div>
+
+          <div style="border-top: 1px solid var(--border-subtle); padding-top: 12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-size:12px; color:var(--text-secondary);">Browser Notification</span>
+              <button id="dash-notif-toggle" class="pill" type="button">OFF</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-size:12px; color:var(--text-secondary);">Daily Reminder Time</span>
+              <input id="dash-notif-time" class="notif-time-input" type="time" style="width:110px;" value="19:00" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="filter-bar" style="margin-bottom: 14px;">
+          <div style="font-weight: 600;">Main Track Questions &amp; Spaced Repetition Reminders</div>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            <input id="main-search" class="input" style="width: 240px;" placeholder="Search #, title, pattern..." />
+            <div class="pill-group" id="step-filters">
+              <button class="pill active" data-step="ALL">All Main (83)</button>
+              <button class="pill" data-step="1">Step 1 · DP</button>
+              <button class="pill" data-step="2">Step 2 · Trees</button>
+              <button class="pill" data-step="3">Step 3 · Graphs</button>
+              <button class="pill" data-step="5">Step 5 · Arrays/BS/SW</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>Question</th>
+                <th>First Solve (Day 0)</th>
+                <th>+2d Reminder</th>
+                <th>+2w Reminder</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="main-table-body">
+              <tr><td colspan="6" style="color: var(--text-secondary);">Loading Main Track questions from Spring Boot API...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    DsaTracker.initSidebar("index");
+
+    let allQuestions = [];
+    let mainQuestions = [];
+    let selectedStep = "ALL";
+    let currentMonth = new Date();
+    currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+
+    function todayIso() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function addDaysIso(baseIso, days) {
+      const [y, m, d] = baseIso.split("-").map(Number);
+      const dt = new Date(y, m - 1, d + days);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    }
+
+    function formatMonthParam(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    function syncDashboardNotifControls() {
+      const btn = document.getElementById("dash-notif-toggle");
+      const input = document.getElementById("dash-notif-time");
+      const enabled = DsaTracker.isNotifEnabled();
+      btn.classList.toggle("active", enabled);
+      btn.textContent = enabled ? "ON" : "OFF";
+      input.value = DsaTracker.getNotifTime();
+
+      btn.addEventListener("click", async () => {
+        const next = !DsaTracker.isNotifEnabled();
+        if (next && "Notification" in window && Notification.permission === "default") {
+          await Notification.requestPermission();
+        }
+        localStorage.setItem("dsa_notif_enabled", String(next));
+        btn.classList.toggle("active", next);
+        btn.textContent = next ? "ON" : "OFF";
+        DsaTracker.initSidebar("index");
+      });
+
+      input.addEventListener("change", () => {
+        localStorage.setItem("dsa_notif_time", input.value || "19:00");
+        DsaTracker.initSidebar("index");
+      });
+    }
+
+    async function loadDashboard() {
+      try {
+        allQuestions = await DsaTracker.getJson("/questions");
+        mainQuestions = allQuestions.filter((q) => q.track === "MAIN");
+        renderKpis();
+        renderActiveReminders();
+        renderMainTable();
+        await loadCalendar();
+      } catch (err) {
+        document.getElementById("main-table-body").innerHTML =
+          `<tr><td colspan="6" style="color: var(--text-secondary);">Unable to load questions from Spring Boot API.</td></tr>`;
+      }
+    }
+
+    function renderKpis() {
+      const mainDone = mainQuestions.filter((q) => q.solvedAt).length;
+      const weekendQuestions = allQuestions.filter((q) => q.track === "WEEKEND");
+      const weekendDone = weekendQuestions.filter((q) => q.solvedAt).length;
+
+      document.getElementById("kpi-main-progress").textContent = `${mainDone} / 83`;
+      document.getElementById("kpi-weekend-progress").textContent = `${weekendDone} / 21`;
+
+      const today = todayIso();
+      const plus14 = addDaysIso(today, 14);
+
+      const due2 = allQuestions.filter((q) => q.solvedAt && !q.day2Done && q.day2Due && q.day2Due <= today);
+      const due14 = allQuestions.filter((q) => q.solvedAt && !q.day14Done && q.day14Due && q.day14Due <= today);
+
+      document.getElementById("kpi-due-today").textContent = `${due2.length + due14.length} Reminders`;
+      document.getElementById("kpi-due-split").innerHTML =
+        `<span class="badge-gold">${due2.length} +2d</span> <span class="badge-periwinkle">${due14.length} +2w</span>`;
+
+      const upcomingDates = [];
+      for (const q of allQuestions) {
+        if (q.solvedAt && !q.day2Done && q.day2Due && q.day2Due > today && q.day2Due <= plus14) {
+          upcomingDates.push(q.day2Due);
+        }
+        if (q.solvedAt && !q.day14Done && q.day14Due && q.day14Due > today && q.day14Due <= plus14) {
+          upcomingDates.push(q.day14Due);
+        }
+      }
+      upcomingDates.sort();
+      document.getElementById("kpi-upcoming-14d").textContent = `${upcomingDates.length} Upcoming`;
+      document.getElementById("kpi-next-date").textContent = upcomingDates.length
+        ? `Next due: ${upcomingDates[0]}`
+        : "No upcoming reviews yet";
+    }
+
+    function renderActiveReminders() {
+      const container = document.getElementById("active-reminders-list");
+      const today = todayIso();
+      const items = [];
+
+      for (const q of allQuestions) {
+        if (!q.solvedAt) continue;
+        if (q.day2Due && !q.day2Done) {
+          items.push({ q, type: "DAY2", label: "+2d", date: q.day2Due, overdue: q.day2Due <= today, badge: "badge-gold" });
+        }
+        if (q.day14Due && !q.day14Done) {
+          items.push({ q, type: "DAY14", label: "+2w", date: q.day14Due, overdue: q.day14Due <= today, badge: "badge-periwinkle" });
+        }
+      }
+
+      items.sort((a, b) => a.date.localeCompare(b.date));
+      const top = items.slice(0, 8);
+
+      if (!top.length) {
+        container.innerHTML = `<div style="color:var(--text-secondary); font-size:12.5px;">No active reminders queued. Mark a Day 0 solve below to auto-schedule +2d and +2w reviews.</div>`;
+        return;
+      }
+
+      container.innerHTML = top.map((item) => `
+        <div class="reminder-item">
+          <div style="min-width:0;">
+            <div style="font-size:13px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+              🔔 ${item.q.leetcodeNo}. ${item.q.title}
+            </div>
+            <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <span>Day 0: ${item.q.solvedAt}</span>
+              <span class="${item.badge}">${item.label} · ${item.date}${item.overdue ? " (Due)" : ""}</span>
+            </div>
+          </div>
+          <button class="btn btn-primary" type="button" onclick="openReminderById(${item.q.id}, '${item.type}')">Take Reminder</button>
+        </div>
+      `).join("");
+    }
+
+    async function loadCalendar() {
+      const monthParam = formatMonthParam(currentMonth);
+      document.getElementById("cal-month-label").textContent = currentMonth.toLocaleString("en-US", {
+        month: "long",
+        year: "numeric"
+      });
+
+      const events = await DsaTracker.getJson(`/reminders/calendar?month=${monthParam}`);
+      const byDate = {};
+      for (const ev of events) {
+        (byDate[ev.date] ||= []).push(ev);
+      }
+
+      const grid = document.getElementById("cal-grid");
+      const headers = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        .map((h) => `<div class="calendar-head">${h}</div>`)
+        .join("");
+
+      const year = currentMonth.getFullYear();
+      const month = currentMonth.getMonth();
+      const firstDay = new Date(year, month, 1);
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      let cells = "";
+      for (let i = 0; i < startOffset; i++) {
+        cells += `<div class="calendar-cell" style="opacity:0.35; cursor:default;"></div>`;
+      }
+      for (let day = 1; day <= daysInMonth; day++) {
+        const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        const dayEvents = byDate[iso] || [];
+        const pills = dayEvents.slice(0, 3).map((ev) => {
+          const cls = ev.eventType === "DAY0" ? "badge-mint" : ev.eventType === "+2d" ? "badge-gold" : "badge-periwinkle";
+          return `<span class="cal-mini-pill ${cls}">${ev.eventType} · ${ev.leetcodeNo}</span>`;
+        }).join("");
+        const more = dayEvents.length > 3 ? `<span style="font-size:10px; color:var(--text-secondary);">+${dayEvents.length - 3} more</span>` : "";
+        cells += `
+          <div class="calendar-cell">
+            <div style="font-size:11.5px; color:var(--text-secondary);">${day}</div>
+            ${pills}${more}
+          </div>
+        `;
+      }
+      grid.innerHTML = headers + cells;
+    }
+
+    function renderMainTable() {
+      const term = document.getElementById("main-search").value.trim().toLowerCase();
+      const filtered = mainQuestions.filter((q) => {
+        if (selectedStep !== "ALL" && String(q.stepNo) !== selectedStep) return false;
+        if (!term) return true;
+        return `${q.leetcodeNo} ${q.title} ${q.patternGroup} ${q.callout || ""}`.toLowerCase().includes(term);
+      });
+
+      const tbody = document.getElementById("main-table-body");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color: var(--text-secondary);">No Main Track questions match your filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((q) => {
+        const lcUrl = `https://leetcode.com/problemset/?search=${q.leetcodeNo}`;
+        const calloutHtml = q.callout ? `<span class="badge-gold" style="margin-left:6px;">${q.callout}</span>` : "";
+        const langHtml = `
+          <span style="display:inline-flex; gap:4px; margin-left:6px;">
+            <span class="lang-chip ${q.javaAttempted ? "done" : ""}">JAVA</span>
+            <span class="lang-chip ${q.cppAttempted ? "done" : ""}">CPP</span>
+          </span>`;
+
+        let actionHtml;
+        if (!q.solvedAt) {
+          actionHtml = `<button class="btn" type="button" onclick="openDay0ById(${q.id})">Mark Day 0</button>`;
+        } else if (!q.day2Done || !q.day14Done) {
+          actionHtml = `<button class="btn btn-primary" type="button" onclick="openReminderById(${q.id})">Take Reminder</button>`;
+        } else {
+          actionHtml = `<a class="btn" href="calendar.html">Snooze / View</a>`;
+        }
+
+        return `
+          <tr>
+            <td>Step ${q.stepNo}</td>
+            <td>
+              <a href="${lcUrl}" target="_blank" rel="noopener" style="font-weight:500;">${q.leetcodeNo}. ${q.title}</a>
+              ${calloutHtml}${langHtml}
+              <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">${q.patternGroup} · <span class="${DsaTracker.diffBadgeClass(q.difficulty)}">${q.difficulty}</span></div>
+            </td>
+            <td>${q.solvedAt ? `<span class="badge-mint">✓ ${q.solvedAt}</span>` : `<span style="color:var(--text-secondary)">Not solved</span>`}</td>
+            <td>${q.day2Due ? `<span class="${q.day2Done ? "badge-mint" : "badge-gold"}">${q.day2Done ? "✓ " : ""}${q.day2Due}</span>` : "—"}</td>
+            <td>${q.day14Due ? `<span class="${q.day14Done ? "badge-mint" : "badge-periwinkle"}">${q.day14Done ? "✓ " : ""}${q.day14Due}</span>` : "—"}</td>
+            <td>${actionHtml}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function openDay0ById(id) {
+      const q = allQuestions.find((item) => item.id === id);
+      if (q) DsaTracker.openDay0Modal(q, loadDashboard);
+    }
+
+    function openReminderById(id, defaultType) {
+      const q = allQuestions.find((item) => item.id === id);
+      if (q) DsaTracker.openReminderModal(q, defaultType, loadDashboard);
+    }
+
+    document.getElementById("step-filters").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-step]");
+      if (!btn) return;
+      selectedStep = btn.dataset.step;
+      document.querySelectorAll("#step-filters .pill").forEach((p) => p.classList.toggle("active", p === btn));
+      renderMainTable();
+    });
+
+    document.getElementById("main-search").addEventListener("input", renderMainTable);
+
+    document.getElementById("cal-prev").addEventListener("click", () => {
+      currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1);
+      loadCalendar();
+    });
+
+    document.getElementById("cal-next").addEventListener("click", () => {
+      currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
+      loadCalendar();
+    });
+
+    window.refreshActiveView = loadDashboard;
+    syncDashboardNotifControls();
+    loadDashboard();
+  </script>
+</body>
+</html>

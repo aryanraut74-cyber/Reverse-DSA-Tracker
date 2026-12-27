@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Playlists — DSA Reverse Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .pl-split {
+      display: grid;
+      grid-template-columns: minmax(0, 64fr) minmax(0, 36fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .badge-zinc {
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .lecture-list-scroll {
+      max-height: 520px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .lecture-checkbox {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent-mint);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .lecture-row.locked .lecture-checkbox {
+      cursor: not-allowed;
+    }
+    @media (max-width: 1080px) {
+      .pl-split, .grid-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="page-title">Playlists — All Video Series (Steps 1–6)</h1>
+          <p class="page-subtitle">Per-lecture completion checklists · Java &amp; C++ setup tags · Synced with Spring Boot + TiDB Cloud</p>
+        </div>
+        <div class="status-pill"><span class="status-dot"></span>15 Series · Spring Boot + TiDB Cloud</div>
+      </header>
+
+      <section class="pl-split">
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="card filter-bar">
+            <div class="pill-group" id="pl-track-pills">
+              <button class="pill active" type="button" data-track="ALL">All (15)</button>
+              <button class="pill" type="button" data-track="MAIN">Main Track</button>
+              <button class="pill" type="button" data-track="WEEKEND">Weekend Step 6</button>
+              <button class="pill" type="button" data-track="OPTIONAL">Optional Step 4</button>
+            </div>
+            <div class="pill-group" id="pl-lang-pills">
+              <button class="pill" type="button" data-lang="JAVA">Java setup</button>
+              <button class="pill" type="button" data-lang="CPP">C++ setup</button>
+            </div>
+          </div>
+
+          <div class="grid-2" id="playlists-grid">
+            <div class="card" style="color:var(--text-secondary);">Loading playlists from Spring Boot API...</div>
+          </div>
+        </div>
+
+        <aside class="drawer-card" style="display:flex; flex-direction:column; gap:12px;">
+          <div>
+            <div style="font-weight:600;" id="drawer-pl-title">Lecture Checklist</div>
+            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;" id="drawer-pl-sub">Select a playlist to view lectures</div>
+          </div>
+
+          <div class="pill-group" id="lecture-filter-pills">
+            <button class="pill active" type="button" data-lfilter="ALL">All</button>
+            <button class="pill" type="button" data-lfilter="ACTIVE">Active</button>
+            <button class="pill" type="button" data-lfilter="DEFERRED">Deferred</button>
+          </div>
+
+          <div class="lecture-list-scroll" id="lecture-list">
+            <div style="color:var(--text-secondary); font-size:12.5px;">Loading lectures...</div>
+          </div>
+
+          <div style="font-size:11.5px; color:var(--text-secondary); border-top:1px solid var(--border-subtle); padding-top:10px;">
+            Progress automatically synced to Spring Boot &amp; TiDB Cloud
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    DsaTracker.initSidebar("playlists");
+
+    let allPlaylists = [];
+    let selectedPlaylistId = null;
+    let currentLectures = [];
+    let trackFilter = "ALL";
+    let langFilter = "";
+    let lectureFilter = "ALL";
+
+    function trackBadge(pl) {
+      if (pl.track === "WEEKEND") {
+        return `<span class="badge-periwinkle">Step ${pl.stepNo} · Weekend</span>`;
+      }
+      if (pl.track === "OPTIONAL") {
+        return `<span class="badge-zinc">Step ${pl.stepNo} · Optional</span>`;
+      }
+      return `<span class="badge-mint">Step ${pl.stepNo} · Main</span>`;
+    }
+
+    function filteredPlaylists() {
+      return allPlaylists.filter((pl) => {
+        if (trackFilter !== "ALL" && pl.track !== trackFilter) return false;
+        if (langFilter) {
+          const note = (pl.languageNote || "").toLowerCase();
+          if (langFilter === "JAVA" && !note.includes("java")) return false;
+          if (langFilter === "CPP" && !note.includes("c++") && !note.includes("cpp")) return false;
+        }
+        return true;
+      });
+    }
+
+    async function loadPlaylists(preserveSelection = true) {
+      try {
+        allPlaylists = await DsaTracker.getJson("/playlists");
+        if (!preserveSelection || !selectedPlaylistId) {
+          const dpFirst = allPlaylists.find((p) => p.title.toLowerCase().includes("dynamic programming"));
+          selectedPlaylistId = (dpFirst || allPlaylists[0] || {}).id || null;
+        }
+        renderPlaylistsGrid();
+        if (selectedPlaylistId) {
+          await loadLectures(selectedPlaylistId);
+        }
+      } catch (err) {
+        document.getElementById("playlists-grid").innerHTML =
+          `<div class="card" style="color:var(--text-secondary);">Unable to load playlists from Spring Boot API.</div>`;
+      }
+    }
+
+    function renderPlaylistsGrid() {
+      const list = filteredPlaylists();
+      const grid = document.getElementById("playlists-grid");
+      if (!list.length) {
+        grid.innerHTML = `<div class="card" style="color:var(--text-secondary);">No playlists match this filter.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map((pl) => {
+        const isSelected = pl.id === selectedPlaylistId;
+        const pct = pl.activeCount > 0 ? Math.round((pl.watchedCount / pl.activeCount) * 100) : 0;
+        const callouts = [pl.skipNote, pl.languageNote].filter(Boolean);
+
+        return `
+          <div class="card ${isSelected ? "card-active" : ""}" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                ${trackBadge(pl)}
+                <span style="font-size:11.5px; color:var(--text-secondary);">${pl.totalVideos} videos · ${pl.durationLabel}</span>
+              </div>
+              <div>
+                <div style="font-weight:600; font-size:14px;">${pl.title}</div>
+                <div style="font-size:12px; color:var(--text-secondary);">${pl.creator}</div>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-secondary); margin-bottom:5px;">
+                  <span>${pl.watchedCount} / ${pl.activeCount} active</span>
+                  <span>${pct}%</span>
+                </div>
+                <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+              </div>
+              ${callouts.length ? `
+                <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                  ${callouts.map((c) => `<span class="badge-gold">${c}</span>`).join("")}
+                </div>` : ""}
+            </div>
+
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <button class="btn ${isSelected ? "btn-primary" : ""}" type="button" onclick="selectPlaylist(${pl.id})">
+                ${isSelected ? "Checklist Open" : "Lecture Checklist"}
+              </button>
+              ${pl.playlistUrl ? `<a class="btn" href="${pl.playlistUrl}" target="_blank" rel="noopener" title="Open playlist on YouTube">↗</a>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function selectPlaylist(id) {
+      selectedPlaylistId = id;
+      renderPlaylistsGrid();
+      await loadLectures(id);
+    }
+
+    async function loadLectures(playlistId) {
+      const pl = allPlaylists.find((p) => p.id === playlistId);
+      if (!pl) return;
+
+      document.getElementById("drawer-pl-title").textContent = `Lecture Checklist · ${pl.title}`;
+      try {
+        currentLectures = await DsaTracker.getJson(`/playlists/${playlistId}/lectures`);
+        const hasLocked = currentLectures.some((l) => l.status === "SKIP_PRIVATE");
+        document.getElementById("drawer-pl-sub").textContent =
+          `${pl.watchedCount} / ${pl.activeCount} active checked${hasLocked ? " · Video 27 locked" : ""}`;
+        renderLectureList();
+      } catch (err) {
+        document.getElementById("lecture-list").innerHTML =
+          `<div style="color:var(--text-secondary); font-size:12.5px;">Unable to load lectures.</div>`;
+      }
+    }
+
+    function renderLectureList() {
+      const visible = currentLectures.filter((l) => {
+        if (lectureFilter === "ACTIVE") return l.status === "ACTIVE";
+        if (lectureFilter === "DEFERRED") return l.status === "DEFER_AFTER_STEP2" || l.status === "ROUND_2";
+        return true;
+      });
+
+      const container = document.getElementById("lecture-list");
+      if (!visible.length) {
+        container.innerHTML = `<div style="color:var(--text-secondary); font-size:12.5px;">No lectures in this filter.</div>`;
+        return;
+      }
+
+      container.innerHTML = visible.map((l) => {
+        const isLocked = l.status === "SKIP_PRIVATE";
+        const rowCls = `lecture-row ${l.completed ? "checked" : ""} ${isLocked ? "locked" : ""}`;
+
+        let statusBadge = "";
+        if (l.status === "SKIP_PRIVATE") {
+          statusBadge = `<span class="badge-gold">SKIP_PRIVATE</span>`;
+        } else if (l.status === "DEFER_AFTER_STEP2") {
+          statusBadge = `<span class="badge-gold">DEFER_AFTER_STEP2</span>`;
+        } else if (l.status === "ROUND_2") {
+          statusBadge = `<span class="badge-zinc">ROUND_2</span>`;
+        }
+
+        const langBadge = (l.langTag === "JAVA" || l.langTag === "CPP")
+          ? `<span class="badge-periwinkle">${l.langTag}</span>`
+          : "";
+
+        return `
+          <div class="${rowCls}">
+            <label style="display:flex; align-items:center; gap:10px; min-width:0; flex:1; cursor:${isLocked ? "not-allowed" : "pointer"};">
+              <input
+                class="lecture-checkbox"
+                type="checkbox"
+                ${l.completed ? "checked" : ""}
+                ${isLocked ? "disabled" : ""}
+                onchange="toggleLecture(${l.id}, this.checked)"
+              />
+              <span style="font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                ${isLocked ? "🔒 " : ""}<strong>${l.lectureCode}</strong> · ${l.title}
+              </span>
+            </label>
+            <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
+              ${langBadge}
+              ${statusBadge}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function toggleLecture(lectureId, completed) {
+      if (!selectedPlaylistId) return;
+      try {
+        const updated = await DsaTracker.sendJson(
+          `/playlists/${selectedPlaylistId}/lectures/${lectureId}`,
+          "PATCH",
+          { completed }
+        );
+        const idx = currentLectures.findIndex((l) => l.id === updated.id);
+        if (idx >= 0) currentLectures[idx] = updated;
+
+        allPlaylists = await DsaTracker.getJson("/playlists");
+        const pl = allPlaylists.find((p) => p.id === selectedPlaylistId);
+        if (pl) {
+          const hasLocked = currentLectures.some((l) => l.status === "SKIP_PRIVATE");
+          document.getElementById("drawer-pl-sub").textContent =
+            `${pl.watchedCount} / ${pl.activeCount} active checked${hasLocked ? " · Video 27 locked" : ""}`;
+        }
+        renderPlaylistsGrid();
+        renderLectureList();
+      } catch (err) {
+        await loadLectures(selectedPlaylistId);
+      }
+    }
+
+    document.getElementById("pl-track-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-track]");
+      if (!btn) return;
+      trackFilter = btn.dataset.track;
+      document.querySelectorAll("#pl-track-pills .pill").forEach((p) => p.classList.toggle("active", p === btn));
+      renderPlaylistsGrid();
+    });
+
+    document.getElementById("pl-lang-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-lang]");
+      if (!btn) return;
+      langFilter = langFilter === btn.dataset.lang ? "" : btn.dataset.lang;
+      document.querySelectorAll("#pl-lang-pills .pill").forEach((p) => p.classList.toggle("active", p.dataset.lang === langFilter));
+      renderPlaylistsGrid();
+    });
+
+    document.getElementById("lecture-filter-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-lfilter]");
+      if (!btn) return;
+      lectureFilter = btn.dataset.lfilter;
+      document.querySelectorAll("#lecture-filter-pills .pill").forEach((p) => p.classList.toggle("active", p === btn));
+      renderLectureList();
+    });
+
+    loadPlaylists(false);
+  </script>
+</body>
+</html>
