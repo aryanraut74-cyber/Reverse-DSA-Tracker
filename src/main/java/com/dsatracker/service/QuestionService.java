@@ -14,6 +14,9 @@ import com.dsatracker.repository.QuestionAttemptRepository;
 import com.dsatracker.repository.QuestionRepository;
 import com.dsatracker.repository.RoadmapStepRepository;
 import jakarta.persistence.EntityNotFoundException;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -27,6 +30,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,8 +39,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class QuestionService {
 
+    private static final Logger log = LoggerFactory.getLogger(QuestionService.class);
     public static final ZoneId IST_ZONE = ZoneId.of("Asia/Kolkata");
     private static final List<Integer> STEP4_DIAGNOSTIC_LC_NUMBERS = List.of(416, 322, 1143);
+    private static final Map<Integer, String> STEP_FOLDERS = Map.of(
+            1, "step1-dp",
+            2, "step2-trees",
+            3, "step3-graphs",
+            4, "step4-dp-repair",
+            5, "step5-arrays-bs-sw",
+            6, "step6-weekend"
+    );
 
     private final QuestionRepository questionRepository;
     private final QuestionAttemptRepository attemptRepository;
@@ -141,6 +155,7 @@ public class QuestionService {
 
         Question saved = questionRepository.save(q);
         recordAttempts(saved.getId(), QuestionAttempt.Stage.DAY0, request.languages());
+        createAndOpenNotepadFiles(saved, QuestionAttempt.Stage.DAY0, request.languages());
 
         return toSingleDto(saved);
     }
@@ -160,6 +175,7 @@ public class QuestionService {
 
         Question saved = questionRepository.save(q);
         recordAttempts(saved.getId(), request.type(), request.languages());
+        createAndOpenNotepadFiles(saved, request.type(), request.languages());
 
         return toSingleDto(saved);
     }
@@ -208,8 +224,54 @@ public class QuestionService {
             Integer leetcodeNo,
             QuestionAttempt.Language language,
             QuestionAttempt.Stage stage) {
+        return buildAttemptFilePath(stepNo, leetcodeNo, "Problem", language, stage);
+    }
+
+    public String buildAttemptFilePath(
+            Integer stepNo,
+            Integer leetcodeNo,
+            String title,
+            QuestionAttempt.Language language,
+            QuestionAttempt.Stage stage) {
+        String stepFolder = STEP_FOLDERS.getOrDefault(stepNo, "step" + stepNo);
+        String paddedLc = String.format("%04d", leetcodeNo == null ? 0 : leetcodeNo);
+        String lcFolder = "LC" + paddedLc + "_" + cleanTitle(title);
         String fileName = stage.getFilePrefix() + "." + language.getExtension();
-        return practiceRoot + "\\step" + stepNo + "\\LC" + leetcodeNo + "\\" + language.getFolder() + "\\" + fileName;
+        return Path.of(practiceRoot, stepFolder, lcFolder, language.getFolder(), fileName).toString();
+    }
+
+    private void createAndOpenNotepadFiles(
+            Question q,
+            QuestionAttempt.Stage stage,
+            List<QuestionAttempt.Language> languages) {
+        boolean isWindows = System.getProperty("os.name", "")
+                .toLowerCase(Locale.ROOT)
+                .contains("win");
+        for (QuestionAttempt.Language language : EnumSet.copyOf(languages)) {
+            Path filePath = Path.of(buildAttemptFilePath(
+                    q.getStepNo(), q.getLeetcodeNo(), q.getTitle(), language, stage));
+            String absPath = filePath.toAbsolutePath().normalize().toString();
+            try {
+                Files.createDirectories(filePath.getParent());
+                if (Files.notExists(filePath)) {
+                    Files.createFile(filePath);
+                }
+                if (isWindows) {
+                    new ProcessBuilder("cmd.exe", "/c", "start", "\"\"", "notepad.exe", absPath).start();
+                    log.info("Opened Notepad for {}", absPath);
+                }
+            } catch (IOException ex) {
+                log.warn("Failed to open Notepad for {}", absPath, ex);
+            }
+        }
+    }
+
+    private static String cleanTitle(String title) {
+        if (title == null || title.isBlank()) {
+            return "Problem";
+        }
+        String cleaned = title.replaceAll("[^a-zA-Z0-9]+", "_").replaceAll("^_+|_+$", "");
+        return cleaned.isEmpty() ? "Problem" : cleaned;
     }
 
     private void recordAttempts(

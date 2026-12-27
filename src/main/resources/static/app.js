@@ -191,7 +191,7 @@ const DsaTracker = {
             <button type="button" class="pill" data-lang="BOTH">Both</button>
           </div>
           <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--text-primary); margin-top:4px; cursor:pointer;">
-            <input id="dsa-modal-upload-pdf" type="checkbox" checked style="accent-color:var(--accent-mint); width:15px; height:15px;" />
+            <input id="dsa-modal-upload-pdf" type="checkbox" style="accent-color:var(--accent-mint); width:15px; height:15px;" />
             <span>Convert Notepad to PDF &amp; Upload to Drive</span>
           </label>
         </div>
@@ -206,6 +206,7 @@ const DsaTracker = {
 
         <div class="modal-actions">
           <button id="dsa-modal-cancel" class="btn" type="button">Cancel</button>
+          <button id="dsa-modal-upload-now" class="btn" type="button" style="display:none;">Upload Saved PDF to Drive</button>
           <button id="dsa-modal-confirm" class="btn btn-primary" type="button">Confirm</button>
         </div>
       </div>
@@ -233,6 +234,7 @@ const DsaTracker = {
     });
 
     document.getElementById("dsa-modal-confirm").addEventListener("click", () => this.submitModal());
+    document.getElementById("dsa-modal-upload-now").addEventListener("click", () => this.uploadSavedPdfFromModal());
   },
 
   openDay0Modal(question, onSuccess) {
@@ -281,6 +283,7 @@ const DsaTracker = {
     const subEl = document.getElementById("dsa-modal-subtitle");
     const stageRow = document.getElementById("dsa-modal-reminder-row");
     const confirmBtn = document.getElementById("dsa-modal-confirm");
+    const uploadNowBtn = document.getElementById("dsa-modal-upload-now");
     const cancelBtn = document.getElementById("dsa-modal-cancel");
     const errEl = document.getElementById("dsa-modal-error");
     const uploadResultEl = document.getElementById("dsa-modal-upload-result");
@@ -291,8 +294,11 @@ const DsaTracker = {
     uploadResultEl.style.display = "none";
     uploadResultEl.innerHTML = "";
     confirmBtn.style.display = "inline-flex";
+    uploadNowBtn.style.display = "none";
+    uploadNowBtn.disabled = false;
+    uploadNowBtn.textContent = "Upload Saved PDF to Drive";
     cancelBtn.textContent = "Cancel";
-    if (uploadCheckbox) uploadCheckbox.checked = true;
+    if (uploadCheckbox) uploadCheckbox.checked = false;
 
     if (state.mode === "DAY0") {
       titleEl.textContent = `Mark Day 0 — LC ${lcNo}. ${q.title}`;
@@ -324,6 +330,7 @@ const DsaTracker = {
     if (!state) return;
 
     const confirmBtn = document.getElementById("dsa-modal-confirm");
+    const uploadNowBtn = document.getElementById("dsa-modal-upload-now");
     const cancelBtn = document.getElementById("dsa-modal-cancel");
     const errEl = document.getElementById("dsa-modal-error");
     const uploadResultEl = document.getElementById("dsa-modal-upload-result");
@@ -354,21 +361,17 @@ const DsaTracker = {
 
       if (shouldUpload) {
         confirmBtn.textContent = "Uploading PDF...";
-        const uploadRes = await this.sendJson(`/questions/${state.question.id}/upload-pdf`, "POST", {
-          stage: state.stage,
-          languages
-        });
+        await this.performModalPdfUpload(state, languages);
+      } else {
         uploadResultEl.innerHTML = `
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:var(--radius-sm); background:var(--accent-mint-soft); border:1px solid rgba(45,212,191,0.35);">
-            <span style="color:var(--accent-mint); font-weight:500;">Uploaded ${uploadRes.pdfName}</span>
-            <a class="btn btn-primary" href="${uploadRes.webViewLink}" target="_blank" rel="noopener">Open PDF in Drive ↗</a>
+          <div style="padding:10px 12px; border-radius:var(--radius-sm); background:var(--accent-gold-soft); border:1px solid rgba(234,179,8,0.35); color:var(--accent-gold);">
+            Attempt saved &amp; Notepad opened. Write your solution, press <strong>Ctrl+S</strong> in Notepad, then click <strong>Upload Saved PDF to Drive</strong>.
           </div>
         `;
         uploadResultEl.style.display = "block";
         confirmBtn.style.display = "none";
+        uploadNowBtn.style.display = "inline-flex";
         cancelBtn.textContent = "Done";
-      } else {
-        this.closeModal();
       }
     } catch (err) {
       let msg = err.message || "Failed to save attempt.";
@@ -387,6 +390,217 @@ const DsaTracker = {
           ? "Confirm Day 0"
           : (this._modalState.stage === "DAY2" ? "Confirm +2d Review" : "Confirm +2w Review");
       }
+    }
+  },
+
+  async uploadSavedPdfFromModal() {
+    const state = this._modalState;
+    if (!state) return;
+    const uploadNowBtn = document.getElementById("dsa-modal-upload-now");
+    const errEl = document.getElementById("dsa-modal-error");
+    errEl.style.display = "none";
+    uploadNowBtn.disabled = true;
+    uploadNowBtn.textContent = "Uploading PDF...";
+    try {
+      const languages = this.selectedLanguages(state.langChoice);
+      await this.performModalPdfUpload(state, languages);
+    } catch (err) {
+      let msg = err.message || "Failed to upload PDF.";
+      try {
+        const parsed = JSON.parse(msg);
+        if (parsed.error) msg = parsed.error;
+      } catch {
+        // plain text error
+      }
+      errEl.textContent = msg;
+      errEl.style.display = "block";
+      uploadNowBtn.disabled = false;
+      uploadNowBtn.textContent = "Upload Saved PDF to Drive";
+    }
+  },
+
+  async performModalPdfUpload(state, languages) {
+    const confirmBtn = document.getElementById("dsa-modal-confirm");
+    const uploadNowBtn = document.getElementById("dsa-modal-upload-now");
+    const cancelBtn = document.getElementById("dsa-modal-cancel");
+    const uploadResultEl = document.getElementById("dsa-modal-upload-result");
+
+    const uploadRes = await this.sendJson(`/questions/${state.question.id}/upload-pdf`, "POST", {
+      stage: state.stage,
+      languages
+    });
+    uploadResultEl.innerHTML = `
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:var(--radius-sm); background:var(--accent-mint-soft); border:1px solid rgba(45,212,191,0.35);">
+        <span style="color:var(--accent-mint); font-weight:500;">Uploaded ${uploadRes.pdfName}</span>
+        <a class="btn btn-primary" href="${uploadRes.webViewLink}" target="_blank" rel="noopener">Open PDF in Drive ↗</a>
+      </div>
+    `;
+    uploadResultEl.style.display = "block";
+    confirmBtn.style.display = "none";
+    uploadNowBtn.style.display = "none";
+    cancelBtn.textContent = "Done";
+  },
+
+  /* ---------------- Reusable Inline Recall Note Modal ---------------- */
+
+  hasSavedNote(q) {
+    if (!q) return false;
+    return Boolean(
+      (q.noteChoice && q.noteChoice.trim()) ||
+      (q.noteChanges && q.noteChanges.trim()) ||
+      (q.noteStop && q.noteStop.trim()) ||
+      (q.noteGotcha && q.noteGotcha.trim())
+    );
+  },
+
+  noteBadgeHtml(q) {
+    return this.hasSavedNote(q)
+      ? `<span class="badge-mint" style="margin-left:6px;">Note saved</span>`
+      : "";
+  },
+
+  ensureNoteModalRoot() {
+    if (document.getElementById("dsa-note-modal")) return;
+    const backdrop = document.createElement("div");
+    backdrop.id = "dsa-note-modal";
+    backdrop.className = "modal-backdrop";
+    backdrop.innerHTML = `
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="dsa-note-modal-title">
+        <div class="modal-header">
+          <div>
+            <div id="dsa-note-modal-title" class="modal-title">Inline Recall Note</div>
+            <div id="dsa-note-modal-subtitle" class="modal-subtitle"></div>
+          </div>
+          <button id="dsa-note-modal-close" class="btn" type="button">✕</button>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:4px;">
+          <label style="font-size:12px; color:var(--text-secondary);" for="dsa-note-choice">The choice</label>
+          <textarea id="dsa-note-choice" class="textarea" placeholder="Why this pattern/state choice?"></textarea>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:4px;">
+          <label style="font-size:12px; color:var(--text-secondary);" for="dsa-note-changes">What changes</label>
+          <textarea id="dsa-note-changes" class="textarea" placeholder="State transition / pointer movement..."></textarea>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:4px;">
+          <label style="font-size:12px; color:var(--text-secondary);" for="dsa-note-stop">When it stops</label>
+          <textarea id="dsa-note-stop" class="textarea" placeholder="Base case / termination invariant..."></textarea>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:4px;">
+          <label style="font-size:12px; color:var(--text-secondary);" for="dsa-note-gotcha">Language gotcha (Java / C++)</label>
+          <textarea id="dsa-note-gotcha" class="textarea" placeholder="Overflow, comparator, 0-index trap..."></textarea>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <a id="dsa-note-open-drive" class="btn" href="#" target="_blank" rel="noopener" style="display:none; align-self:flex-start; border-color:rgba(96,165,250,0.45); color:var(--accent-periwinkle);">
+            Open Saved PDF / Drive Link ↗
+          </a>
+          <label style="font-size:12px; color:var(--text-secondary);" for="dsa-note-drive">Manual Drive Link (auto-filled after PDF upload)</label>
+          <input id="dsa-note-drive" class="input" type="url" placeholder="https://drive.google.com/..." />
+        </div>
+
+        <div id="dsa-note-error" style="display:none; font-size:12px; color:var(--accent-coral);"></div>
+
+        <div class="modal-actions" style="align-items:center; justify-content:space-between;">
+          <span id="dsa-note-saved-badge" class="badge-mint" style="display:none;">Saved to TiDB Cloud</span>
+          <div style="display:flex; gap:10px; margin-left:auto;">
+            <button id="dsa-note-modal-cancel" class="btn" type="button">Close</button>
+            <button id="dsa-note-save-btn" class="btn btn-primary" type="button">Save Note</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) this.closeNoteModal();
+    });
+    document.getElementById("dsa-note-modal-close").addEventListener("click", () => this.closeNoteModal());
+    document.getElementById("dsa-note-modal-cancel").addEventListener("click", () => this.closeNoteModal());
+    document.getElementById("dsa-note-save-btn").addEventListener("click", () => this.saveNoteFromModal());
+  },
+
+  async openNoteModal(question, onSuccess) {
+    this.ensureNoteModalRoot();
+    this._noteModalState = { question, onSuccess };
+    this.populateNoteModal(question, false);
+    document.getElementById("dsa-note-modal").classList.add("open");
+
+    try {
+      const stepParam = question.stepNo ? `?step=${question.stepNo}` : "";
+      const latestList = await this.getJson(`/questions${stepParam}`);
+      const latest = latestList.find((item) => item.id === question.id);
+      if (latest && this._noteModalState && this._noteModalState.question.id === question.id) {
+        this._noteModalState.question = latest;
+        this.populateNoteModal(latest, false);
+      }
+    } catch {
+      // Keep already-loaded QuestionDto if refresh fails
+    }
+  },
+
+  populateNoteModal(q, showSavedBadge) {
+    const lcNo = q.leetcodeNo ?? q.leetcodeNumber;
+    document.getElementById("dsa-note-modal-title").textContent = `Inline Recall Note · #${lcNo} ${q.title}`;
+    document.getElementById("dsa-note-modal-subtitle").textContent = `Step ${q.stepNo} · ${q.patternGroup}`;
+    document.getElementById("dsa-note-choice").value = q.noteChoice || "";
+    document.getElementById("dsa-note-changes").value = q.noteChanges || "";
+    document.getElementById("dsa-note-stop").value = q.noteStop || "";
+    document.getElementById("dsa-note-gotcha").value = q.noteGotcha || "";
+    document.getElementById("dsa-note-drive").value = q.driveFolderUrl || "";
+
+    const driveBtn = document.getElementById("dsa-note-open-drive");
+    if (q.driveFolderUrl) {
+      driveBtn.href = q.driveFolderUrl;
+      driveBtn.style.display = "inline-flex";
+    } else {
+      driveBtn.style.display = "none";
+    }
+
+    document.getElementById("dsa-note-error").style.display = "none";
+    document.getElementById("dsa-note-saved-badge").style.display = showSavedBadge ? "inline-flex" : "none";
+  },
+
+  closeNoteModal() {
+    const modal = document.getElementById("dsa-note-modal");
+    if (modal) modal.classList.remove("open");
+    this._noteModalState = null;
+  },
+
+  async saveNoteFromModal() {
+    const state = this._noteModalState;
+    if (!state) return;
+
+    const saveBtn = document.getElementById("dsa-note-save-btn");
+    const errEl = document.getElementById("dsa-note-error");
+    saveBtn.disabled = true;
+    errEl.style.display = "none";
+
+    try {
+      const updated = await this.sendJson(`/questions/${state.question.id}/note`, "PATCH", {
+        noteChoice: document.getElementById("dsa-note-choice").value,
+        noteChanges: document.getElementById("dsa-note-changes").value,
+        noteStop: document.getElementById("dsa-note-stop").value,
+        noteGotcha: document.getElementById("dsa-note-gotcha").value,
+        driveFolderUrl: document.getElementById("dsa-note-drive").value
+      });
+      state.question = updated;
+      this.populateNoteModal(updated, true);
+
+      window.dispatchEvent(new CustomEvent("dsa:question-updated", { detail: updated }));
+      if (typeof state.onSuccess === "function") {
+        await state.onSuccess(updated);
+      } else if (typeof window.refreshActiveView === "function") {
+        await window.refreshActiveView(updated);
+      }
+    } catch (err) {
+      errEl.textContent = err.message || "Failed to save note.";
+      errEl.style.display = "block";
+    } finally {
+      saveBtn.disabled = false;
     }
   },
 

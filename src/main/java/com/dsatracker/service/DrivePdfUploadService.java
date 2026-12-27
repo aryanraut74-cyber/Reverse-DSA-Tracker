@@ -115,6 +115,11 @@ public class DrivePdfUploadService {
             }
         }
 
+        if (sections.stream().allMatch(s -> s.content().isBlank())) {
+            throw new IllegalArgumentException(
+                    "Notepad file is empty. Write your solution and press Ctrl+S in Notepad before uploading PDF.");
+        }
+
         String pdfName = buildPdfName(question, request.stage(), langs);
         byte[] pdfBytes = buildPdfBytes(question, request.stage(), sections);
 

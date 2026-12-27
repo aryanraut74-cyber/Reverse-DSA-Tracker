@@ -150,17 +150,17 @@
             <textarea id="note-gotcha" class="textarea" placeholder="Overflow, comparator, 0-index trap..."></textarea>
           </div>
 
-          <div style="display:flex; flex-direction:column; gap:4px;">
-            <label style="font-size:12px; color:var(--text-secondary);" for="note-drive">Drive Folder URL (optional)</label>
-            <input id="note-drive" class="input" type="url" placeholder="https://drive.google.com/..." />
-            <a id="open-drive-link" href="#" target="_blank" rel="noopener" style="display:none; font-size:12px; color:var(--accent-periwinkle); margin-top:2px;">
-              Open Drive Folder ↗
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            <a id="open-drive-link" class="btn" href="#" target="_blank" rel="noopener" style="display:none; align-self:flex-start; border-color:rgba(96,165,250,0.45); color:var(--accent-periwinkle);">
+              Open Saved PDF / Drive Link ↗
             </a>
+            <label style="font-size:12px; color:var(--text-secondary);" for="note-drive">Manual Drive Link (auto-filled after PDF upload)</label>
+            <input id="note-drive" class="input" type="url" placeholder="https://drive.google.com/..." />
           </div>
 
           <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-            <span id="note-saved-msg" style="font-size:12px; color:var(--accent-mint);"></span>
-            <button id="save-note-btn" class="btn btn-primary" type="button" disabled>Save Note</button>
+            <span id="note-saved-msg" class="badge-mint" style="display:none;">Saved to TiDB Cloud</span>
+            <button id="save-note-btn" class="btn btn-primary" type="button" disabled style="margin-left:auto;">Save Note</button>
           </div>
         </aside>
       </section>
@@ -259,7 +259,7 @@
             <td>${trackBadge}</td>
             <td>
               <a href="${lcUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation();" style="font-weight:500;">${q.leetcodeNo}. ${q.title}</a>
-              ${langHtml}
+              ${langHtml}${DsaTracker.noteBadgeHtml(q)}
             </td>
             <td style="color:var(--text-secondary);">${q.patternGroup}</td>
             <td><span class="${DsaTracker.diffBadgeClass(q.difficulty)}">${q.difficulty}</span></td>
@@ -272,17 +272,36 @@
       }).join("");
     }
 
-    function selectQuestion(id) {
+    async function selectQuestion(id) {
       selectedId = id;
       renderTable();
       populateDrawer();
+      const current = questions.find((item) => item.id === id);
+      if (!current) return;
+      try {
+        const latestList = await DsaTracker.getJson(`/questions?step=${current.stepNo}`);
+        const latest = latestList.find((item) => item.id === id);
+        if (latest) {
+          const idx = questions.findIndex((item) => item.id === id);
+          if (idx >= 0) questions[idx] = latest;
+          if (selectedId === id) {
+            renderTable();
+            populateDrawer();
+          }
+        }
+      } catch {
+        // Keep cached item if refresh fails
+      }
     }
 
-    function populateDrawer() {
+    function populateDrawer(showSavedBadge = false) {
       const q = questions.find((item) => item.id === selectedId);
       const saveBtn = document.getElementById("save-note-btn");
       const driveLink = document.getElementById("open-drive-link");
-      document.getElementById("note-saved-msg").textContent = "";
+      const savedMsg = document.getElementById("note-saved-msg");
+      savedMsg.style.display = showSavedBadge ? "inline-flex" : "none";
+      savedMsg.className = "badge-mint";
+      savedMsg.textContent = "Saved to TiDB Cloud";
 
       if (!q) {
         document.getElementById("drawer-title").textContent = "Inline Recall Note";
@@ -307,7 +326,7 @@
 
       if (q.driveFolderUrl) {
         driveLink.href = q.driveFolderUrl;
-        driveLink.style.display = "inline-block";
+        driveLink.style.display = "inline-flex";
       } else {
         driveLink.style.display = "none";
       }
@@ -335,7 +354,7 @@
       const saveBtn = document.getElementById("save-note-btn");
       const msgEl = document.getElementById("note-saved-msg");
       saveBtn.disabled = true;
-      msgEl.textContent = "";
+      msgEl.style.display = "none";
 
       try {
         const updated = await DsaTracker.sendJson(`/questions/${selectedId}/note`, "PATCH", {
@@ -347,11 +366,12 @@
         });
         const idx = questions.findIndex((item) => item.id === updated.id);
         if (idx >= 0) questions[idx] = updated;
-        populateDrawer();
-        document.getElementById("note-saved-msg").textContent = "Saved ✓";
+        renderTable();
+        populateDrawer(true);
       } catch (err) {
-        msgEl.style.color = "var(--accent-coral)";
+        msgEl.className = "badge-coral";
         msgEl.textContent = "Save failed";
+        msgEl.style.display = "inline-flex";
       } finally {
         saveBtn.disabled = false;
       }

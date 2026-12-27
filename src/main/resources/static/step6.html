@@ -220,14 +220,19 @@
             <td><span class="badge-periwinkle">${q.patternGroup}</span></td>
             <td>
               <a href="${lcUrl}" target="_blank" rel="noopener" style="font-weight:500;">${q.leetcodeNo}. ${q.title}</a>
-              ${langHtml}
+              ${langHtml}${DsaTracker.noteBadgeHtml(q)}
               <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;"><span class="${DsaTracker.diffBadgeClass(q.difficulty)}">${q.difficulty}</span></div>
             </td>
             <td>${q.weekendTarget || "—"}</td>
             <td>${q.solvedAt ? `<span class="badge-mint">✓ ${q.solvedAt}</span>` : `<span style="color:var(--text-secondary)">Not solved</span>`}</td>
             <td>${q.day2Due ? `<span class="${q.day2Done ? "badge-mint" : "badge-gold"}">${q.day2Done ? "✓ " : ""}${q.day2Due}</span>` : "—"}</td>
             <td>${q.day14Due ? `<span class="${q.day14Done ? "badge-mint" : "badge-periwinkle"}">${q.day14Done ? "✓ " : ""}${q.day14Due}</span>` : "—"}</td>
-            <td>${actionBtn}</td>
+            <td>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                ${actionBtn}
+                <button class="btn" type="button" onclick="openStep6Note(${q.id})">Note</button>
+              </div>
+            </td>
           </tr>
         `;
       }).join("");
@@ -241,6 +246,16 @@
     function openStep6Reminder(id) {
       const q = step6Questions.find((item) => item.id === id);
       if (q) DsaTracker.openReminderModal(q, null, loadStep6);
+    }
+
+    function openStep6Note(id) {
+      const q = step6Questions.find((item) => item.id === id);
+      if (!q) return;
+      DsaTracker.openNoteModal(q, (updated) => {
+        const idx = step6Questions.findIndex((item) => item.id === updated.id);
+        if (idx >= 0) step6Questions[idx] = updated;
+        renderStep6Table();
+      });
     }
 
     document.getElementById("weekend-topics-grid").addEventListener("click", (e) => {
